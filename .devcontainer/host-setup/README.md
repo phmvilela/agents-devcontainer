@@ -61,7 +61,8 @@ show them as *Verified*:
 
 VS Code copies the host's `~/.gitconfig` into the container and wires git to
 the host's credential helper unless told not to. Both defeat one identity per
-master. In the host's VS Code **user** settings:
+master (the host's SSH agent is cut off by `devcontainer.json` itself). In
+the host's VS Code **user** settings:
 
 ```json
 "dev.containers.copyGitConfig": false,

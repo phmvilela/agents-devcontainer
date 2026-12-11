@@ -31,8 +31,8 @@ host-wide allowlist.
 
 ## First-time setup on a host
 
-Prerequisites: Docker, and VS Code with the Dev Containers extension (or the
-`devcontainer` CLI).
+Prerequisites: Docker, `bash` on the host (Linux, macOS, or WSL2 on Windows),
+and VS Code with the Dev Containers extension (or the `devcontainer` CLI).
 
 1. **Clone** this repository where you want the master to live, and clone your
    repositories into its `projects/`.

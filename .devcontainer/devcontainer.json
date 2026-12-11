@@ -42,6 +42,11 @@
     // Credentials come from this master's credentials volume, not from the
     // host's environment: see host-setup/seed-credentials.sh and
     // post-start.d/20-credentials.sh.
+    "remoteEnv": {
+        // VS Code forwards the host's SSH agent; with it, git over SSH would
+        // use the host's keys instead of this master's. Empty means no agent.
+        "SSH_AUTH_SOCK": ""
+    },
     "postCreateCommand": "bash .devcontainer/post-create.sh",
     "postStartCommand": "bash .devcontainer/post-start.sh",
     "remoteUser": "vscode",
