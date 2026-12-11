@@ -25,13 +25,20 @@
 #>
 
 param(
-    # host listen port -> WSL connect port. Add more pairs here if you need
-    # to reach additional services this way (keep host-setup/setup-portproxy.ps1's
-    # -ListenPorts in sync so the firewall rule exists for any new port).
-    [hashtable]$PortMap = @{ 8081 = 8080 }
+    # Comma-separated <host listen port>:<WSL connect port> pairs, e.g.
+    # "8081:8080,9091:9090". setup-portproxy.ps1 passes the same string to
+    # the scheduled task and opens the Windows firewall for each listen port.
+    [Parameter(Mandatory = $true)][string]$Ports
 )
 
 $ErrorActionPreference = "Stop"
+
+$PortMap = [ordered]@{}
+foreach ($pair in $Ports.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)) {
+    $parts = $pair.Trim().Split(':')
+    if ($parts.Count -ne 2) { throw "Not a <listen>:<connect> pair: '$pair'" }
+    $PortMap[[int]$parts[0]] = [int]$parts[1]
+}
 
 function Get-HostLanIP {
     # A real, LAN-facing IPv4 address -- NOT loopback, NOT the Docker Desktop

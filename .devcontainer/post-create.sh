@@ -1,4 +1,11 @@
 #!/bin/bash
+#
+# post-create lifecycle hook -- runs once, when the container is created.
+#
+# Shell set-up only. Claude Code's state and login live on the master
+# project's Claude volume (docker-compose.yml), so nothing about the account is
+# written here: each master signs in once with /login and stays signed in
+# across rebuilds.
 
 # --- Robustness Settings ---
 # -e: Exit immediately if a command fails
@@ -6,65 +13,32 @@
 # -o pipefail: Pipeline exit code is the code of the last command to fail
 set -euo pipefail
 
-echo "--- 1. Configuring Claude ---"
+echo "--- Configuring shells ---"
 
 for rcfile in ~/.bashrc ~/.zshrc; do
-    if [ -f "$rcfile" ] && ! grep -q "alias superclaude=" "$rcfile"; then
+    [ -f "$rcfile" ] || continue
+    if ! grep -q "alias superclaude=" "$rcfile"; then
         echo "alias superclaude='claude --dangerously-skip-permissions'" >> "$rcfile"
     fi
 done
 
-# Claude Code's state (sessions, transcripts, credentials, settings, plugins)
-# lives in its config home, which devcontainer.json pins to /home/vscode/.claude
-# and backs with a named Docker volume so it survives container rebuilds.
-# CLAUDE_CONFIG_DIR also relocates the global config file into that directory.
-CLAUDE_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-CLAUDE_GLOBAL_CONFIG="$CLAUDE_HOME/.claude.json"
-mkdir -p "$CLAUDE_HOME"
-
-# One-time migration for containers created before the volume existed, when the
-# global config still sat at ~/.claude.json.
-if [ ! -f "$CLAUDE_GLOBAL_CONFIG" ] && [ -f "$HOME/.claude.json" ]; then
-    echo "Migrating legacy ~/.claude.json into $CLAUDE_GLOBAL_CONFIG"
-    mv "$HOME/.claude.json" "$CLAUDE_GLOBAL_CONFIG"
+# Export the master's env files (~/.credentials/env/*.env, on the credentials
+# volume) into every interactive shell -- and so into Claude Code's Bash tool,
+# which starts from the same shell configuration. One loop per shell: zsh needs
+# (N) to let an empty folder match nothing instead of failing.
+marker="# agents-devcontainer: credentials env files"
+if [ -f ~/.bashrc ] && ! grep -qF "$marker" ~/.bashrc; then
+    cat >> ~/.bashrc <<'EOF'
+# agents-devcontainer: credentials env files
+for _f in "$HOME"/.credentials/env/*.env; do [ -r "$_f" ] && { set -a; . "$_f"; set +a; }; done; unset _f
+EOF
+fi
+if [ -f ~/.zshrc ] && ! grep -qF "$marker" ~/.zshrc; then
+    cat >> ~/.zshrc <<'EOF'
+# agents-devcontainer: credentials env files
+for _f in "$HOME"/.credentials/env/*.env(N); do [ -r "$_f" ] && { set -a; . "$_f"; set +a; }; done; unset _f
+EOF
 fi
 
-# Seed the identity/onboarding keys. This MERGES into any config restored from
-# the volume rather than overwriting it -- a plain `cat >` here would discard
-# the persisted project trust, history and MCP server definitions on every
-# rebuild, which is exactly what the volume exists to prevent.
-node -e '
-const fs = require("fs");
-const path = process.argv[1];
-const seed = {
-  hasCompletedOnboarding: true,
-  lastOnboardingVersion: "2.1.29",
-  oauthAccount: {
-    accountUuid: "b556c7ba-a37b-4b10-bdd8-e97999271881",
-    emailAddress: "pedromv@gmail.com",
-    organizationUuid: "5c759cb8-08c3-4e01-8dee-d51527e00c78",
-  },
-};
-let config = {};
-try {
-  config = JSON.parse(fs.readFileSync(path, "utf8"));
-} catch (err) {
-  // Missing file on a fresh volume is expected; anything else means the file is
-  // unreadable or corrupt, so start clean rather than aborting post-create.
-  if (err.code !== "ENOENT") console.warn(`Ignoring unreadable ${path}: ${err.message}`);
-}
-fs.writeFileSync(path, JSON.stringify({ ...config, ...seed }, null, 2) + "\n");
-' "$CLAUDE_GLOBAL_CONFIG"
-
-echo "Claude config home: $CLAUDE_HOME"
-
-echo "--- 2. Configuring GitHub CLI ---"
-
-if [ -n "${GH_TOKEN:-}" ]; then
-    gh auth setup-git
-    echo "gh authenticated as: $(gh api user --jq .login 2>/dev/null || echo 'unknown')"
-else
-    echo "GH_TOKEN not set in host environment; skipping gh setup."
-fi
-
+echo "Claude config home: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 echo "--- All systems go! ---"

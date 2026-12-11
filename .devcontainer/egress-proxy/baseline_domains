@@ -1,6 +1,7 @@
-# Hostnames the dev container needs whatever ~/allowed_domains says: GitHub,
-# which the firewall has always let through by address range. One name per
-# line, same syntax as ~/allowed_domains.
+# Hostnames every dev container needs, whatever the host's allowlist says.
+# One name per line, same syntax as the *.list files (see README.md).
+
+# GitHub, which the firewall also lets through by address range (git over SSH).
 github.com
 api.github.com
 uploads.github.com
@@ -9,9 +10,17 @@ objects.githubusercontent.com
 raw.githubusercontent.com
 release-assets.githubusercontent.com
 
-# Claude Code itself: the API, sign-in, and the session's own web side. With
-# address rules these were reachable through whatever shared an address with a
-# listed name; a proxy that decides by name has to be told.
+# Claude Code itself: the API, sign-in, and the session's own web side.
 .anthropic.com
 .claude.ai
 .claude.com
+
+# Package registries a project set-up needs whatever the language: npm, PyPI.
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+
+# VS Code installing its server and extensions into the container.
+update.code.visualstudio.com
+marketplace.visualstudio.com
+vscode.blob.core.windows.net

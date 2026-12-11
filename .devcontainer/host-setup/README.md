@@ -1,81 +1,72 @@
 # host-setup
 
-Scripts that run **on the host**, not in the devcontainer. The host owns the
-Azure identity; the container deliberately ships with no `az`, `kubelogin`, or
-Entra credential. These scripts bridge that gap by producing self-contained
-artifacts the container ingests via environment variables.
+Scripts that run **on the host**, not in the dev container.
 
-## `gen-viewer-kubeconfig.sh` — mint the read-only AKS kubeconfig
+## `seed-credentials.sh` — give a master project its credentials
 
-Produces the `$KUBECONFIG_B64` value the devcontainer decodes at start
-(`.devcontainer/post-start.d/30-kubeconfig.sh`) so an in-container `kubectl` can
-**observe** a pgcyan migration — pods, logs, jobs, configmaps, events — with no
-Azure identity present.
+Every master project (one clone of this repository, with its repositories
+under `projects/`) has its own credentials volume, `<master name>-credentials`,
+mounted in the dev container at `~/.credentials`. The master name is the
+clone's full host path with `/` turned into `-` (`../lib/master-name.sh`);
+the dev container prints it when it starts. `post-start.d/20-credentials.sh`
+links each tool's usual folder into the volume, so a login made inside the
+container persists across rebuilds, and two masters never see each other's
+credentials.
 
-### What it makes
+Two ways to fill it, which mix freely:
 
-A **self-contained, token-based** kubeconfig for the namespaced, read-only
-`pgcyan-viewer` ServiceAccount defined in
-`projects/pgcyan/deploy/k8s/01-rbac.yaml`:
-
-- cluster `server` + `certificate-authority-data`,
-- a **bare bearer `token`** (no `exec:` plugin — nothing to invoke, no Azure
-  reach),
-- context namespace `pgcyan-migration`.
-
-The token is a **legacy, non-expiring** ServiceAccount token, read from a Secret
-of type `kubernetes.io/service-account-token` named `pgcyan-viewer-token`. Modern
-AKS doesn't auto-create these, so the script creates it and waits for the token
-controller to populate it. Non-expiring is intentional: the container just
-base64-decodes a static value on every start and it keeps working across rebuilds
-until the SA/Secret is deleted.
-
-### Prerequisites (on the host)
-
-- `az login` as an identity with admin access to the cluster,
-- `kubectl` + `base64` on `PATH`,
-- either a working `kubectl` context for the cluster, **or**
-  `AKS_RESOURCE_GROUP` + `AKS_CLUSTER_NAME` set so the script runs
-  `az aks get-credentials`.
-
-### Usage
+- **Log in inside the container**: `gh auth login`, `az login`,
+  `aws configure sso`, `gcloud auth login`. The hosts each one needs must be
+  on the allowlist (`../egress-proxy/examples/`).
+- **Copy from the host** with this script:
 
 ```bash
-# Uses your current kubectl context:
-./gen-viewer-kubeconfig.sh
+cd <master clone>/.devcontainer/host-setup
 
-# Or fetch credentials first:
-AKS_RESOURCE_GROUP=<rg> AKS_CLUSTER_NAME=<cluster> ./gen-viewer-kubeconfig.sh
+# One git identity for every repository in this master, and SSH commit signing
+# with a new key (prints the public key to add to GitHub as a signing key):
+./seed-credentials.sh --git-identity "Ana Example <ana@example.com>" --new-ssh-signing-key
+
+# A GitHub token for gh and git over HTTPS (from $GH_TOKEN, or pasted):
+./seed-credentials.sh --github-token
+
+# Cloud CLIs, a kubeconfig, env files exported into every shell:
+./seed-credentials.sh --azure --aws --gcloud
+./seed-credentials.sh --kubeconfig ./viewer.kubeconfig --env ~/billing-azure.env
+
+# What the volume holds:
+./seed-credentials.sh --list
 ```
 
-It writes `viewer.kubeconfig` (git-ignored — it holds a live token), prints the
-`export KUBECONFIG_B64=...` line for your shell profile, and echoes the bare
-base64 value to stdout. Add the export to `~/.bashrc` / `~/.zshrc`, then reopen
-the devcontainer — `devcontainer.json` forwards it as
-`${localEnv:KUBECONFIG_B64}`.
+`--master <clone>` seeds another master from here. Run the script without
+options for the full list.
 
-### Tunables (env)
+Copying a host CLI folder (`--azure`, `--aws`, `--gcloud`) hands the container,
+and Claude, everything that login can do. Prefer a scoped identity: a service
+principal or SSO role logged in inside the container, or an `--env` file for
+one.
 
-| Var | Default | Purpose |
-|-----|---------|---------|
-| `NAMESPACE` | `pgcyan-migration` | ServiceAccount's namespace |
-| `SERVICE_ACCOUNT` | `pgcyan-viewer` | the read-only SA to mint for |
-| `TOKEN_SECRET` | `<SA>-token` | the long-lived token Secret |
-| `APPLY_RBAC` | `1` | apply `01-rbac.yaml` first (`0` to skip) |
-| `AKS_RESOURCE_GROUP` / `AKS_CLUSTER_NAME` | — | run `az aks get-credentials` if both set |
-| `AKS_ADMIN` | `0` | pass `--admin` to `get-credentials` |
-| `OUT_FILE` | `./viewer.kubeconfig` | where to write the kubeconfig |
+### SSH commit signing
 
-### Widening what the container can see
+Commits are signed with an SSH key kept in the volume (`gpg.format=ssh`), with
+no passphrase because signing in the container is headless. For GitHub to
+show them as *Verified*:
 
-The token carries **only** whatever RBAC is bound to the `pgcyan-viewer` SA.
-Today that's a namespaced read-only Role in `pgcyan-migration`. To let the
-container also observe the control-plane's dynamic `pgcyan-mig-*` namespaces,
-bind **more** to the *same* SA — a cluster-scoped read-only `ClusterRoleBinding`,
-or a per-namespace `RoleBinding` stamped into each migration namespace. Because
-the token is tied to the SA's identity, **no regeneration is needed** — new
-bindings take effect immediately. Re-run this script only if the SA or its token
-Secret is deleted/rotated.
+1. add the public key printed by `--new-ssh-signing-key` to your GitHub account
+   as a **Signing Key** (Settings → SSH and GPG keys → New SSH key → Key type),
+   or `gh ssh-key add --type signing <file>.pub`;
+2. use a commit email that is a verified address on that account.
+
+### VS Code settings that would leak the host's git identity
+
+VS Code copies the host's `~/.gitconfig` into the container and wires git to
+the host's credential helper unless told not to. Both defeat one identity per
+master. In the host's VS Code **user** settings:
+
+```json
+"dev.containers.copyGitConfig": false,
+"dev.containers.gitCredentialHelperConfigLocation": "none"
+```
 
 ## `setup-portproxy.ps1` / `refresh-wsl-portproxy.ps1` — WSL2 loopback-forwarding workaround
 
@@ -120,8 +111,12 @@ have to manually open an elevated PowerShell window:
 
 ```bash
 cd .devcontainer/host-setup
-./bootstrap-portproxy.sh       # one-time; accept the single UAC prompt it triggers
+./bootstrap-portproxy.sh 8081:8080   # <Windows listen port>:<WSL port>, as many as needed;
+                                     # accept the single UAC prompt it triggers
 ```
+
+Re-run it with other ports to change the mapping. The ports are the host's,
+shared by every master project open on it.
 
 If you `wsl --shutdown` mid-session (the WSL2 VM's IP changes), refresh
 without logging out of Windows — this one needs no UAC prompt, since it just
@@ -138,13 +133,13 @@ Equivalent to the above, if you'd rather run the `.ps1` files yourself:
 
 ```powershell
 cd .devcontainer\host-setup
-.\setup-portproxy.ps1          # one-time; re-running is safe
+.\setup-portproxy.ps1 -Ports "8081:8080"   # one-time; re-running is safe
 ```
 
 ```powershell
-.\refresh-wsl-portproxy.ps1
+.\refresh-wsl-portproxy.ps1 -Ports "8081:8080"
 # or, from a non-elevated prompt, once the scheduled task exists:
-Start-ScheduledTask -TaskName pgcyan-wsl-portproxy-refresh
+Start-ScheduledTask -TaskName agents-devcontainer-wsl-portproxy-refresh
 ```
 
 ### Usage (on WSL2 / in the devcontainer)
@@ -170,31 +165,32 @@ for this. If that's annoying, cache it instead — e.g. compute once into
 `~/.cache/host_lan_ip` guarded by a mtime check, or just fall back to a static
 `export HOST_LAN_IP=192.168.1.23` and accept re-editing it when it goes stale.
 
-Reopen the devcontainer — it forwards this as `${localEnv:HOST_LAN_IP}`
-(`devcontainer.json`), and `post-start.d/40-host-lan-access.sh` allow-lists it
-and aliases it to the hostname `host-lan-workaround`. From inside the
-container:
+Reopen the devcontainer. Its `initializeCommand` (`../initialize.sh`, on the
+host) writes the address to `~/.config/agents-devcontainer/host_lan_ip`, which
+the container mounts read-only; `post-start.d/30-host-lan-access.sh`
+allow-lists it and aliases it to the hostname `host-lan-workaround`. The
+container cannot choose the address itself: a value it could set would let it
+allow-list any host. To set it without the profile line, write the address
+into that file. From inside the container:
 
 ```
 curl http://host-lan-workaround:8081/...
 ```
 
-reaches whatever `refresh-wsl-portproxy.ps1`'s port map (default `8081 ->
-8080`) points at inside WSL2. Add more `-ListenPorts` / `$PortMap` entries in
-both scripts if you need to reach additional ports this way.
+reaches whatever port 8081 is mapped to inside WSL2 (`8080` in the example
+above).
 
 **If a future WSL2/Docker Desktop update fixes the underlying loopback bug**,
 this whole workaround (all four scripts here --
 `{setup,refresh-wsl}-portproxy.ps1` and `{bootstrap,refresh}-portproxy.sh` --
-plus `host-lan-access-init.sh`, `post-start.d/40-host-lan-access.sh`, and the
-`HOST_LAN_IP` env var) can just be deleted — nothing else in the devcontainer
+plus `host-lan-access-init.sh`, `post-start.d/30-host-lan-access.sh`, and the
+`host_lan_ip` file) can just be deleted — nothing else in the devcontainer
 depends on it.
 
 ## Security notes
 
-- `viewer.kubeconfig` and any exported `KUBECONFIG_B64` embed a **live,
-  non-expiring credential**. Keep them out of git (the repo `.gitignore` ignores
-  the generated kubeconfig) and out of shared logs.
-- The identity is read-only by construction and, per `01-rbac.yaml`, is denied
-  `secrets`, `pods/exec`, and `pods/portforward`. Revoke by deleting the
-  `pgcyan-viewer-token` Secret (and/or the SA) on the cluster.
+- The credentials volume holds live secrets: tokens, keys, cloud logins.
+  Everything in the dev container can read it, Claude included; that is what
+  it is for. Scope what goes in accordingly.
+- Remove a master's credentials with `docker volume rm <master name>-credentials`
+  (with its dev container stopped).

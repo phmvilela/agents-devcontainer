@@ -1,0 +1,15 @@
+# gcloud sign-in and the APIs it calls first. Copy into
+# ~/.config/agents-devcontainer/allowed_domains.d/<master name>/ and add each
+# API you use (<api>.googleapis.com). Avoid .googleapis.com: it includes
+# storage.googleapis.com, which serves anyone's content.
+accounts.google.com
+oauth2.googleapis.com
+sts.googleapis.com
+iamcredentials.googleapis.com
+cloudresourcemanager.googleapis.com
+serviceusage.googleapis.com
+www.googleapis.com
+# e.g.
+#compute.googleapis.com
+#container.googleapis.com
+#sqladmin.googleapis.com

@@ -35,10 +35,16 @@ iptables -A INPUT -p udp --sport 53 -j ACCEPT
 # for the tools that need it.
 iptables -A OUTPUT -p tcp --dport 53 -j ACCEPT
 iptables -A INPUT -p tcp --sport 53 -m state --state ESTABLISHED -j ACCEPT
-# Allow outbound SSH
-iptables -A OUTPUT -p tcp --dport 22 -j ACCEPT
-# Allow inbound SSH responses
-iptables -A INPUT -p tcp --sport 22 -m state --state ESTABLISHED -j ACCEPT
+# DNS goes to any resolver: Docker's embedded resolver (127.0.0.11) forwards
+# from inside this container's network namespace, so its upstream queries pass
+# through these rules too. Narrowing them to the upstream resolvers needs those
+# addresses, which differ by Docker setup. Known gap: a name lookup can still
+# carry data out.
+#
+# No blanket SSH rule: SSH (git over SSH) reaches what the allowed-domains set
+# below holds -- GitHub's ranges, address ranges and `direct:` hosts -- and
+# nothing else. A rule for port 22 to anywhere would be a tunnel to anywhere.
+
 # Allow localhost
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A OUTPUT -o lo -j ACCEPT
@@ -85,17 +91,23 @@ else
     echo "No egress proxy: resolving the allowlist's hostnames to addresses"
 fi
 
-# Resolve and add other allowed domains
-ALLOWED_DOMAINS_FILE="/etc/allowed_domains"
-if [ ! -f "$ALLOWED_DOMAINS_FILE" ]; then
-    echo "ERROR: $ALLOWED_DOMAINS_FILE not found"
-    exit 1
-fi
+# The allowlist: the host's *.list files for every master project, then this
+# master's own, both mounted read-only (docker-compose.yml). The folders are
+# created on the host by initialize.sh; an empty one is fine (the proxy's
+# built-in hosts still apply), a missing one means the mounts are wrong.
+ALLOWLIST_DIRS=(/etc/agents-devcontainer/allowed_domains.d /etc/agents-devcontainer-master)
+for dir in "${ALLOWLIST_DIRS[@]}"; do
+    if [ ! -d "$dir" ]; then
+        echo "ERROR: allowlist folder $dir not found (see docker-compose.yml)"
+        exit 1
+    fi
+done
 
 while read -r domain; do
-    domain="${domain%$'\r'}"
-    # Skip blank lines and comments
-    [[ -z "$domain" || "$domain" == \#* ]] && continue
+    # Drop comments (whole-line or trailing) and whitespace, as gen-allowlist.sh does.
+    domain="${domain%%#*}"
+    domain="${domain//[[:space:]]/}"
+    [[ -z "$domain" ]] && continue
     # A line that is already an address range goes in as is. For services whose
     # addresses rotate behind one name (Microsoft's sign-in endpoints publish
     # 20.190.128.0/18 and 40.126.0.0/18), the range outlives a resolution made
@@ -130,7 +142,9 @@ while read -r domain; do
         echo "Adding $ip for $domain"
         ipset add -exist allowed-domains "$ip"
     done < <(echo "$ips")
-done < "$ALLOWED_DOMAINS_FILE"
+done < <(for dir in "${ALLOWLIST_DIRS[@]}"; do
+             for f in "$dir"/*.list; do [ -f "$f" ] && { cat "$f"; echo; }; done
+         done)
 
 # Get host IP from default route
 HOST_IP=$(ip route | grep default | cut -d" " -f3)

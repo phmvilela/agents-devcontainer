@@ -12,15 +12,19 @@
   If you `wsl --shutdown` mid-session without logging out, the WSL2 VM gets a
   new IP and the mapping goes stale until next logon -- either re-run
   refresh-wsl-portproxy.ps1 directly, or:
-    Start-ScheduledTask -TaskName pgcyan-wsl-portproxy-refresh
+    Start-ScheduledTask -TaskName agents-devcontainer-wsl-portproxy-refresh
+
+  Re-run with a different -Ports to change the mapping: the task is replaced.
 
 .NOTES
   Requires an elevated (Administrator) PowerShell session.
 #>
 
 param(
-    [int[]]$ListenPorts = @(8081),
-    [string]$TaskName = "pgcyan-wsl-portproxy-refresh"
+    # Comma-separated <host listen port>:<WSL connect port> pairs, e.g.
+    # "8081:8080,9091:9090".
+    [Parameter(Mandatory = $true)][string]$Ports,
+    [string]$TaskName = "agents-devcontainer-wsl-portproxy-refresh"
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,8 +35,12 @@ if (-not (Test-Path $RefreshScript)) {
     throw "Expected refresh-wsl-portproxy.ps1 next to this script at $RefreshScript"
 }
 
+$ListenPorts = foreach ($pair in $Ports.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)) {
+    [int]($pair.Trim().Split(':')[0])
+}
+
 foreach ($port in $ListenPorts) {
-    $ruleName = "pgcyan-wsl-portproxy-$port"
+    $ruleName = "agents-devcontainer-wsl-portproxy-$port"
     if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
         New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow `
             -Protocol TCP -LocalPort $port | Out-Null
@@ -43,7 +51,7 @@ foreach ($port in $ListenPorts) {
 }
 
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$RefreshScript`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$RefreshScript`" -Ports `"$Ports`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries

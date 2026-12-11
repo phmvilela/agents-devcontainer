@@ -1,0 +1,16 @@
+# Azure CLI sign-in and the management plane. Copy into
+# ~/.config/agents-devcontainer/allowed_domains.d/<master name>/ (or the folder
+# above it, for every master) and add the resources you use: a key vault, a
+# storage account, a container registry, an AKS API server. Name each account;
+# do not add .blob.core.windows.net, which serves anyone's content.
+login.microsoftonline.com
+management.azure.com
+graph.microsoft.com
+# Microsoft's sign-in ranges, for tools that reach them without the proxy.
+20.190.128.0/18
+40.126.0.0/18
+# e.g.
+#myvault.vault.azure.net
+#myregistry.azurecr.io
+#mystorageaccount.blob.core.windows.net
+#my-aks-dns-1a2b3c4d.hcp.westeurope.azmk8s.io

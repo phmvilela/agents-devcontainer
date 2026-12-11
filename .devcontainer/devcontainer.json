@@ -1,14 +1,14 @@
 {
-    "name": "pgcyan Dev Container",
+    "name": "agents-devcontainer",
     // The dev container is one of two services: the other is the egress proxy
     // it reaches the internet through. Mounts, capabilities and the proxy
     // variables are in docker-compose.yml. See egress-proxy/README.md.
     "dockerComposeFile": "docker-compose.yml",
     "service": "devcontainer",
-    // The workspace is named after the host directory the repo is cloned in.
-    // Compose reads that name from .devcontainer/.env, written here on the
-    // host before the containers are created.
-    "initializeCommand": "echo LOCAL_WORKSPACE_FOLDER_BASENAME=${localWorkspaceFolderBasename} > .devcontainer/.env",
+    // Runs on the host before the containers are created or started: writes
+    // .devcontainer/.env (the master project's name, which names its volumes)
+    // and creates the host config folders the compose file mounts.
+    "initializeCommand": "bash .devcontainer/initialize.sh '${localWorkspaceFolder}'",
     "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
     "shutdownAction": "stopCompose",
     "features": {
@@ -30,40 +30,20 @@
             ]
         }
     },
-    "forwardPorts": [
-        5173
-    ],
     "containerEnv": {
         "DISABLE_AUTOUPDATER": "1",
-        // Sign commits with a container-local GPG keyring instead of the host
-        // gpg-agent socket VS Code forwards to ~/.gnupg (that forwarded agent
-        // forbids loopback pinentry, breaking headless signing). See
-        // .devcontainer/post-start.d/20-gpg-signing.sh for the full rationale.
-        "GNUPGHOME": "/home/vscode/.gnupg-signing",
         // Claude Code's config home. This is already its default location, but
         // setting it explicitly also moves the global config file from
-        // ~/.claude.json to ~/.claude/.claude.json -- i.e. onto the persistent
-        // volume above. That file holds onboarding state, per-project trust
-        // and history, and MCP server definitions, so without this it would be
-        // the one piece of Claude Code state still lost on every rebuild.
+        // ~/.claude.json to ~/.claude/.claude.json -- i.e. onto this master's
+        // Claude volume (docker-compose.yml). That file holds onboarding state,
+        // per-project trust and history, and MCP server definitions.
         "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
     },
+    // Credentials come from this master's credentials volume, not from the
+    // host's environment: see host-setup/seed-credentials.sh and
+    // post-start.d/20-credentials.sh.
     "postCreateCommand": "bash .devcontainer/post-create.sh",
     "postStartCommand": "bash .devcontainer/post-start.sh",
-    // Inject your API Key / tokens from your Windows/WSL environment
-    "remoteEnv": {
-        "GH_TOKEN": "${localEnv:GH_TOKEN}",
-        // Base64-encoded ASCII-armored private key + optional passphrase (see post-create.sh)
-        "GPG_PRIVATE_KEY": "${localEnv:GPG_PRIVATE_KEY}",
-        "GPG_PASSPHRASE": "${localEnv:GPG_PASSPHRASE}",
-        // Base64-encoded standalone, read-only kubeconfig generated on the HOST
-        "KUBECONFIG_B64": "${localEnv:KUBECONFIG_B64}",
-        // Windows host's real LAN IP -- WORKAROUND for a WSL2 bug where
-        // Windows<->WSL2 IPv4 loopback forwarding hangs (breaks
-        // host.docker.internal). Only needed if that's broken for you; see
-        // .devcontainer/host-setup/README.md. Set in your WSL shell profile.
-        "HOST_LAN_IP": "${localEnv:HOST_LAN_IP}"
-    },
     "remoteUser": "vscode",
     "containerUser": "vscode",
     "waitFor": "postStartCommand"

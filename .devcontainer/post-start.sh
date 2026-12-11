@@ -2,7 +2,7 @@
 #
 # post-start lifecycle hook — runs on every container start.
 #
-# This is a thin aggregator. Each concern (firewall, GPG signing, ...) lives in
+# This is a thin aggregator. Each concern (firewall, credentials, ...) lives in
 # its own script under post-start.d/, run here in lexical order — the numeric
 # prefixes (10-, 20-, ...) set that order. To add a step, drop a new script into
 # post-start.d/; you do not need to edit this file.

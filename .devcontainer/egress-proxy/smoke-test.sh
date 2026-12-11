@@ -10,8 +10,11 @@
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-# The compose file needs it to be read at all; nothing here mounts the workspace.
-export LOCAL_WORKSPACE_FOLDER_BASENAME="$(basename "$(cd .. && pwd)")"
+# What the dev container's initializeCommand does: the compose file needs
+# .env (the master's name) to be read at all, and the allowlist folders must
+# exist before Docker mounts them. Nothing here mounts the workspace.
+bash initialize.sh "$(cd .. && pwd)" || exit 1
+set -a; . ./.env; set +a
 # Its own project: the proxy the dev container uses is not touched.
 COMPOSE=(docker compose -p egress-proxy-smoke -f docker-compose.yml)
 failed=0

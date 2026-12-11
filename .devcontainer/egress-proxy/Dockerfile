@@ -1,6 +1,6 @@
 # The egress proxy that lives next to the dev container: a Squid forward proxy
-# that lets HTTPS through by hostname, from the same ~/allowed_domains file the
-# firewall reads. See README.md in this directory.
+# that lets HTTPS through by hostname, from the host's allowlist folder (the
+# firewall reads it too). See README.md in this directory.
 FROM debian:bookworm-slim
 
 # squid-openssl, not squid: reading the hostname out of a TLS handshake
