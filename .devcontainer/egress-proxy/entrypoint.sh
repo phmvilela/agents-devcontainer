@@ -4,7 +4,12 @@
 # then runs Squid in the foreground with its logs on the container's output.
 #
 #   entrypoint.sh           start the proxy
-#   entrypoint.sh reload    read ~/allowed_domains again (docker exec, no restart)
+#   entrypoint.sh reload    read the allowlist again (docker exec, no restart)
+#
+# The allowlist is baseline_domains (built in) plus every *.list file in the
+# host's ~/.config/agents-devcontainer/allowed_domains.d/ (all master projects,
+# mounted at /etc/egress-proxy/common) and in its <master name>/ subfolder
+# (this master only, mounted at /etc/egress-proxy/master).
 #
 # EGRESS_PROXY_SNI_CHECK (default 1): also require the hostname in the TLS
 # handshake to be on the list, so that a tunnel asked for under an allowed
@@ -12,7 +17,6 @@
 # decrypted. 0 turns it off: the name in the CONNECT request alone decides.
 set -eu
 
-ALLOWED_FILES="/etc/egress-proxy/baseline_domains /etc/egress-proxy/allowed_domains"
 LIST=/etc/squid/allowed.dstdomain
 CONF=/etc/squid/squid.conf
 PEEK_CERT=/etc/squid/peek.pem
@@ -20,10 +24,14 @@ SNI_CHECK="${EGRESS_PROXY_SNI_CHECK:-1}"
 
 write_list() {
     files=""
-    for f in $ALLOWED_FILES; do
-        # A host file that does not exist is mounted by Docker as a directory.
-        if [ -f "$f" ]; then files="$files $f"; else echo "egress-proxy: no file at $f"; fi
+    for dir in /etc/egress-proxy/common /etc/egress-proxy/master; do
+        [ -d "$dir" ] || echo "egress-proxy: no allowlist folder at $dir"
     done
+    # File names must not contain spaces.
+    for f in /etc/egress-proxy/baseline_domains /etc/egress-proxy/common/*.list /etc/egress-proxy/master/*.list; do
+        [ -f "$f" ] && files="$files $f"
+    done
+    echo "egress-proxy: reading$files"
     # shellcheck disable=SC2086
     gen-allowlist.sh $files > "$LIST.new"
     mv "$LIST.new" "$LIST"

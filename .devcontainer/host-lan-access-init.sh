@@ -22,21 +22,25 @@
 # raw IP nobody can place.
 #
 # If a future WSL2/Docker Desktop release fixes the underlying loopback bug,
-# this file, post-start.d/40-host-lan-access.sh, the host-setup/*.ps1
-# scripts, and the HOST_LAN_IP env var can all just be deleted -- nothing
+# this file, post-start.d/30-host-lan-access.sh, the host-setup/*.ps1
+# scripts, and the host_lan_ip file can all just be deleted -- nothing
 # else depends on them.
 #
-# Runs as root via NOPASSWD sudo (see Dockerfile). HOST_LAN_IP is preserved
-# through sudo by a scoped `env_keep` Default tied to this exact command --
-# see the Dockerfile's sudoers block.
+# Runs as root via NOPASSWD sudo (see Dockerfile), so it must not take its
+# address from anything the container can set: an address from the
+# environment would let any process allow-list any host it liked. It reads
+# the host's ~/.config/agents-devcontainer/host_lan_ip instead, mounted
+# read-only (docker-compose.yml) and written on the host by initialize.sh.
 
 set -uo pipefail
 
 HOSTNAME_ALIAS="host-lan-workaround"
 HOSTS_FILE="/etc/hosts"
+HOST_LAN_IP_FILE="/etc/agents-devcontainer/host_lan_ip"
 
-if [ -z "${HOST_LAN_IP:-}" ]; then
-    echo "HOST_LAN_IP not set; skipping host-LAN-access workaround."
+HOST_LAN_IP="$(head -n1 "$HOST_LAN_IP_FILE" 2>/dev/null | tr -d '[:space:]')"
+if [ -z "$HOST_LAN_IP" ]; then
+    echo "No address in $HOST_LAN_IP_FILE; skipping host-LAN-access workaround."
     exit 0
 fi
 

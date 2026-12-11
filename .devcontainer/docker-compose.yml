@@ -1,14 +1,22 @@
 # The dev container and the egress proxy it reaches the internet through.
 #
 # The dev container's firewall (firewall-init.sh) lets HTTPS out only by way of
-# the proxy, and the proxy decides by hostname, from the host's
-# ~/allowed_domains. See egress-proxy/README.md.
+# the proxy, and the proxy decides by hostname, from the host's allowlist
+# folder. See egress-proxy/README.md.
+#
+# Everything here that belongs to one master project is named after it:
+# MASTER_NAME, written to .devcontainer/.env by initialize.sh on the host.
 
 services:
   devcontainer:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Set any of these to false in the host shell to leave a CLI out.
+        INSTALL_AZURE_CLI: ${INSTALL_AZURE_CLI:-true}
+        INSTALL_AWS_CLI: ${INSTALL_AWS_CLI:-true}
+        INSTALL_GCLOUD_CLI: ${INSTALL_GCLOUD_CLI:-true}
     # The firewall needs these to write its own rules.
     cap_add:
       - NET_ADMIN
@@ -18,6 +26,7 @@ services:
       egress-proxy:
         condition: service_healthy
     environment:
+      MASTER_NAME: ${MASTER_NAME:?written to .devcontainer/.env by initialize.sh}
       # Both spellings: curl and Python read the lower-case names, Go and Node
       # tools the upper-case ones.
       HTTPS_PROXY: http://egress-proxy:3128
@@ -32,23 +41,21 @@ services:
       NODE_USE_ENV_PROXY: "1"
     volumes:
       # Mounted under the name of the host directory the repo is cloned in,
-      # as a dev container without Compose does by itself. Compose cannot know
-      # that name: devcontainer.json's initializeCommand writes it to .env.
-      - ..:/workspaces/${LOCAL_WORKSPACE_FOLDER_BASENAME:?written to .devcontainer/.env by devcontainer.json}:cached
-      - ${HOME}/allowed_domains:/etc/allowed_domains:ro
-      # Claude Code's config home on a named Docker volume, so sessions,
-      # transcripts, credentials, settings, plugins and skills survive a
-      # container rebuild. Deliberately a volume and not a bind mount of the
-      # host's ~/.claude: container sessions stay separate from host ones, and
-      # there is no UID/permission mismatch to work around on WSL2.
-      - pgcyan-claude-home:/home/vscode/.claude
-      # The Azure runtime credentials (a scoped service principal) printed by
-      # projects/pgcyan/scripts/azure/bootstrap-runtime.sh, saved on the host
-      # with mode 600. Optional: post-start.d/50-pgcyan-toolchain.sh installs
-      # the Azure CLI + Terraform and exports the variables only when the file
-      # exists. (A missing host file makes Docker mount an empty directory,
-      # which the script treats as absent.)
-      - ${HOME}/pgcyan-azure.env:/etc/pgcyan-azure.env:ro
+      # as a dev container without Compose does by itself.
+      - ..:/workspaces/${LOCAL_WORKSPACE_FOLDER_BASENAME:?written to .devcontainer/.env by initialize.sh}:cached
+      # The host's config, read-only: the allowlist every master shares, this
+      # master's own allowlist, and the host LAN address for the WSL2
+      # workaround. Read-only is the point: nothing in the container may widen
+      # its own firewall.
+      - ${HOME}/.config/agents-devcontainer:/etc/agents-devcontainer:ro
+      - ${HOME}/.config/agents-devcontainer/allowed_domains.d/${MASTER_NAME}:/etc/agents-devcontainer-master:ro
+      # Claude Code's config home: sessions, transcripts, memory, its login,
+      # settings, plugins and skills. Per master project, so each master can
+      # be signed in to its own account, and survives a rebuild.
+      - claude-home:/home/vscode/.claude
+      # This master's credentials: cloud CLIs, kubeconfig, gh, SSH keys, the
+      # git identity, env files. See post-start.d/20-credentials.sh.
+      - credentials:/home/vscode/.credentials
 
   egress-proxy:
     build:
@@ -58,11 +65,11 @@ services:
       # 0 = decide on the name in the CONNECT request alone. See entrypoint.sh.
       EGRESS_PROXY_SNI_CHECK: ${EGRESS_PROXY_SNI_CHECK:-1}
     volumes:
-      - ${HOME}/allowed_domains:/etc/egress-proxy/allowed_domains:ro
+      - ${HOME}/.config/agents-devcontainer/allowed_domains.d:/etc/egress-proxy/common:ro
+      - ${HOME}/.config/agents-devcontainer/allowed_domains.d/${MASTER_NAME}:/etc/egress-proxy/master:ro
 
 volumes:
-  # The volume the single-container setup created, under the same name: it is
-  # only removed explicitly, with `docker volume rm pgcyan-claude-home`.
-  pgcyan-claude-home:
-    name: pgcyan-claude-home
-    external: true
+  claude-home:
+    name: ${MASTER_NAME}-claude
+  credentials:
+    name: ${MASTER_NAME}-credentials

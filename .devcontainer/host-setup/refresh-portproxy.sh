@@ -25,7 +25,7 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-TASK_NAME="${TASK_NAME:-pgcyan-wsl-portproxy-refresh}"
+TASK_NAME="${TASK_NAME:-agents-devcontainer-wsl-portproxy-refresh}"
 
 log() { printf '%s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

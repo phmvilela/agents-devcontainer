@@ -1,0 +1,16 @@
+# AWS CLI sign-in. AWS endpoints are per service and per region: list the
+# regions and services you use rather than .amazonaws.com, which includes S3
+# and so anyone's content. Copy into
+# ~/.config/agents-devcontainer/allowed_domains.d/<master name>/.
+sts.amazonaws.com
+# IAM Identity Center (aws configure sso / aws sso login), per region:
+#portal.sso.eu-west-1.amazonaws.com
+#oidc.eu-west-1.amazonaws.com
+#device.sso.eu-west-1.amazonaws.com
+# Your account's sign-in page, for the browser half of SSO:
+#d-1234567890.awsapps.com
+# Regional service endpoints, e.g.:
+#sts.eu-west-1.amazonaws.com
+#ec2.eu-west-1.amazonaws.com
+#eks.eu-west-1.amazonaws.com
+#my-bucket.s3.eu-west-1.amazonaws.com
