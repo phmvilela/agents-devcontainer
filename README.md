@@ -23,11 +23,18 @@ under `projects/`, each an independent git repository the master ignores:
     └── billing-web/
 ```
 
-Clone it once per master. Each master gets its own name, from its full host
-path with `/` turned into `-` (`home-ana-src-billing-workspace`), and with it
-its own Claude login and memory, its own credentials, its own git identity and
-its own extra allowlist. Masters on one host share the image and the
-host-wide allowlist.
+Clone it once per master. Each master gets its own name, and with it its own
+Claude login and memory, its own credentials, its own git identity and its own
+extra allowlist. Masters on one host share the image and the host-wide
+allowlist.
+
+The name comes from the clone's full host path with `/` turned into `-`
+(`home-ana-src-billing-workspace`). To choose a shorter one, write it on the
+first line of `master_name.txt` at the clone's root (git-ignored) before the
+first build; `billing` names the volumes `billing-claude` and
+`billing-credentials`. Give each clone a different name: two with the same
+name share their volumes. Renaming later starts with empty volumes; the old
+ones stay under the old name.
 
 ## First-time setup on a host
 

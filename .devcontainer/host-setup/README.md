@@ -7,8 +7,9 @@ Scripts that run **on the host**, not in the dev container.
 Every master project (one clone of this repository, with its repositories
 under `projects/`) has its own credentials volume, `<master name>-credentials`,
 mounted in the dev container at `~/.credentials`. The master name is the
-clone's full host path with `/` turned into `-` (`../lib/master-name.sh`);
-the dev container prints it when it starts. `post-start.d/20-credentials.sh`
+first line of `master_name.txt` at the clone's root, else the clone's full
+host path with `/` turned into `-` (`../lib/master-name.sh`); the dev
+container prints it when it starts. `post-start.d/20-credentials.sh`
 links each tool's usual folder into the volume, so a login made inside the
 container persists across rebuilds, and two masters never see each other's
 credentials.

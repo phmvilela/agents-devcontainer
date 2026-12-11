@@ -37,7 +37,8 @@ nothing in the dev container can widen its own firewall.
     └── billing.list          # *.list in <master name>/: that master only
 ```
 
-The master name is the clone's full host path with `/` turned into `-`
+The master name is the first line of `master_name.txt` at the clone's root,
+else the clone's full host path with `/` turned into `-`
 (`../lib/master-name.sh`); `initialize.sh` prints it and creates its folder.
 Each file holds one entry per line:
 

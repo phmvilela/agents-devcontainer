@@ -6,3 +6,6 @@
 # Written on the host by .devcontainer/initialize.sh (devcontainer.json's
 # initializeCommand): the master project's name, for docker-compose.yml.
 .devcontainer/.env
+
+# A clone's own choice of master project name (.devcontainer/lib/master-name.sh).
+/master_name.txt
